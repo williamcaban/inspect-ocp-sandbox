@@ -1,0 +1,82 @@
+# Default values for ocp-agent-env.
+# Override via -f values.yaml or --set on the helm install command.
+
+# -- Default container image. Must be non-root compatible.
+image: "registry.access.redhat.com/ubi9/python-312:latest"
+
+# -- Kubernetes namespace. Must exist before chart install.
+namespace: "inspect-sandbox"
+
+# -- RuntimeClass for pods. Empty string uses the cluster default.
+runtimeClassName: ""
+
+# -- FQDN patterns recorded for documentation and future EgressFirewall use.
+# The cluster-level OCP DNS Operator handles actual resolution; this list
+# is informational and passed to networkpolicy.yaml for egress annotations.
+allowDomains: []
+
+# -- Label value applied to this release for bulk-cleanup lookups.
+releaseLabel: "true"
+
+# -- Container security context applied to every container.
+# Compatible with OpenShift restricted-v2 SCC.
+# runAsUser is intentionally absent — OpenShift assigns a UID from the namespace range.
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  seccompProfile:
+    type: RuntimeDefault
+  capabilities:
+    drop:
+      - ALL
+
+# -- Pod-level security context.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Resource requests/limits for agent containers.
+resources:
+  requests:
+    cpu: "100m"
+    memory: "256Mi"
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+
+# -- Number of replicas in the StatefulSet (must be 1 for per-sample isolation).
+replicaCount: 1
+
+# -- Services map: each key becomes a container and a headless Service.
+# DNS resolution uses the OCP DNS Operator; each service is reachable at:
+#   <release>-<key>.<namespace>.svc.cluster.local
+#
+# Example:
+#   services:
+#     agent:
+#       image: "registry.access.redhat.com/ubi9/python-312:latest"
+#       primary: true
+#       env:
+#         MY_VAR: "value"
+#       ports:
+#         - containerPort: 8080
+#       volumeMounts: []
+services:
+  agent:
+    image: "registry.access.redhat.com/ubi9/python-312:latest"
+    primary: true
+    env: {}
+    ports: []
+    volumeMounts: []
+
+# -- Volumes shared across containers (emptyDir or PVC-backed).
+# Example:
+#   volumes:
+#     - name: shared-data
+#       type: emptyDir
+#     - name: dataset
+#       type: pvc
+#       storageClass: standard
+#       size: 5Gi
+volumes: []

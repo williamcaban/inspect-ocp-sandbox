@@ -1,0 +1,32 @@
+{{/*
+Headless Service — required for StatefulSet stable DNS (pod-name.svc-name.ns.svc.cluster.local).
+One Service is created per entry in .Values.services so that each container
+gets its own DNS record within the same pod.
+*/}}
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ocp-agent-env.fullname" $ }}-{{ $name }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "ocp-agent-env.labels" $ | nindent 4 }}
+    inspect/service: {{ $name }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "ocp-agent-env.selectorLabels" $ | nindent 4 }}
+  ports:
+    {{- if $svc.ports }}
+    {{- range $svc.ports }}
+    - port: {{ .containerPort }}
+      targetPort: {{ .containerPort }}
+      protocol: TCP
+    {{- end }}
+    {{- else }}
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+    {{- end }}
+{{- end }}

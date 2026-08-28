@@ -1,0 +1,19 @@
+apiVersion: v2
+name: ocp-agent-env
+description: >
+  Helm chart for an inspect_ai OCP sandbox evaluation environment.
+  Deploys a StatefulSet with a CoreDNS sidecar, a headless Service,
+  and a NetworkPolicy for egress control.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - inspect-ai
+  - openshift
+  - sandbox
+  - evaluation
+sources:
+  - https://github.com/williamcaban/inspect-ocp-sandbox
+maintainers:
+  - name: William Caban
+    email: william.caban@gmail.com

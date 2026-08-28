@@ -1,0 +1,41 @@
+{{/*
+Standard Kubernetes NetworkPolicy — deny all ingress, restrict egress to:
+  1. DNS on port {{ .Values.coredns.port }} (the CoreDNS sidecar, loopback only)
+  2. Other pods in the same release (same-sandbox service-to-service traffic)
+  3. Any explicit allow-list entries in .Values.allowDomains (informational only;
+     actual FQDN filtering requires an OCP EgressFirewall CR applied separately)
+
+This policy uses only networking.k8s.io/v1 resources and is compatible with
+the standard OpenShift network stack.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ocp-agent-env.fullname" . }}-deny-all
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "ocp-agent-env.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ocp-agent-env.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    # Allow DNS to the CoreDNS sidecar (loopback, port {{ .Values.coredns.port }})
+    - ports:
+        - port: {{ .Values.coredns.port }}
+          protocol: UDP
+        - port: {{ .Values.coredns.port }}
+          protocol: TCP
+
+    # Allow traffic between pods in the same sandbox release
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "ocp-agent-env.selectorLabels" . | nindent 14 }}

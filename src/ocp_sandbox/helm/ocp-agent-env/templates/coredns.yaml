@@ -1,0 +1,19 @@
+{{/*
+DNS resolution for this sandbox is provided by the OCP DNS Operator, which
+runs cluster-level CoreDNS and configures each pod's /etc/resolv.conf via
+kubelet.  The headless Services in service.yaml give every container a stable
+FQDN of the form:
+
+    <release>-<service>.{{ .Values.namespace }}.svc.cluster.local
+
+No per-pod DNS sidecar is needed or deployed.  The cluster DNS already
+resolves service names within the namespace using the search domains kubelet
+writes to /etc/resolv.conf.
+
+If additional DNS forwarding zones are required (e.g. to resolve private
+corporate domains), configure the OCP DNS Operator directly via a `dns.operator`
+CR patch — that affects the whole cluster and is outside the scope of a
+per-sandbox Helm chart.
+
+This file is intentionally empty of rendered resources.
+*/}}

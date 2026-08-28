@@ -1,0 +1,121 @@
+{{/*
+StatefulSet — one replica per evaluation sample.
+
+DNS resolution is handled by the OCP DNS Operator (cluster-level CoreDNS),
+which configures each pod's /etc/resolv.conf automatically.  The headless
+Services in service.yaml give every container a stable FQDN:
+  <release>-<svc-name>.<namespace>.svc.cluster.local
+
+Security posture (OpenShift restricted-v2 SCC compatible):
+  - runAsNonRoot: true; OpenShift assigns UID from the namespace UID range
+  - allowPrivilegeEscalation: false
+  - capabilities: drop ALL
+  - seccompProfile: RuntimeDefault
+  - automountServiceAccountToken: false
+*/}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "ocp-agent-env.fullname" . }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "ocp-agent-env.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  serviceName: {{ include "ocp-agent-env.fullname" . }}-agent
+  selector:
+    matchLabels:
+      {{- include "ocp-agent-env.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ocp-agent-env.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "ocp-agent-env.fullname" . }}
+      automountServiceAccountToken: false
+
+      {{- if .Values.runtimeClassName }}
+      runtimeClassName: {{ .Values.runtimeClassName }}
+      {{- end }}
+
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+
+      volumes:
+        {{- range .Values.volumes }}
+        - name: {{ .name }}
+          {{- if eq .type "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "ocp-agent-env.fullname" $ }}-{{ .name }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+
+      containers:
+        {{- range $name, $svc := .Values.services }}
+        - name: {{ $name }}
+          image: {{ $svc.image | default $.Values.image }}
+          {{- if $svc.command }}
+          command:
+            {{- toYaml $svc.command | nindent 12 }}
+          {{- else }}
+          command: ["sleep", "infinity"]
+          {{- end }}
+          {{- if $svc.entrypoint }}
+          args:
+            {{- toYaml $svc.entrypoint | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml $.Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $.Values.resources | nindent 12 }}
+          {{- if $svc.ports }}
+          ports:
+            {{- range $svc.ports }}
+            - containerPort: {{ .containerPort }}
+              protocol: TCP
+            {{- end }}
+          {{- end }}
+          {{- if $svc.env }}
+          env:
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if $svc.volumeMounts }}
+          volumeMounts:
+            {{- range $svc.volumeMounts }}
+            - name: {{ .name }}
+              mountPath: {{ .mountPath }}
+            {{- end }}
+          {{- end }}
+          readinessProbe:
+            exec:
+              command: ["true"]
+            initialDelaySeconds: 2
+            periodSeconds: 5
+        {{- end }}
+
+  {{- $hasPVC := false }}
+  {{- range .Values.volumes }}
+  {{- if eq .type "pvc" }}{{ $hasPVC = true }}{{- end }}
+  {{- end }}
+  {{- if $hasPVC }}
+  volumeClaimTemplates:
+    {{- range .Values.volumes }}
+    {{- if eq .type "pvc" }}
+    - metadata:
+        name: {{ .name }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .storageClass }}
+        storageClassName: {{ .storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .size | default "1Gi" }}
+    {{- end }}
+    {{- end }}
+  {{- end }}
